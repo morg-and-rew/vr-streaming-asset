@@ -1,0 +1,75 @@
+{
+    "version": 1,
+    "name": "CagateControls",
+    "maps": [
+        {
+            "name": "Gameplay",
+            "id": "7029800d-0318-4ef3-9f2d-b8d49399bd77",
+            "actions": [
+                {
+                    "name": "AutoStart",
+                    "type": "Button",
+                    "id": "6019087f-e10a-4fc8-a27b-d1be7add6bbf",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "CashOut",
+                    "type": "Button",
+                    "id": "4cd701f8-a335-4f80-ab4e-5365dfa34d9d",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "Start",
+                    "type": "Button",
+                    "id": "884f3ca8-8105-4ce0-a719-36bd6c3d452b",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                }
+            ],
+            "bindings": [
+                {
+                    "name": "",
+                    "id": "39220864-5dc3-44da-af18-1812608fa988",
+                    "path": "<Keyboard>/2",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "AutoStart",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "facb4a9a-b903-4b0d-9304-42c4a225901f",
+                    "path": "<Keyboard>/1",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "CashOut",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "6c854f6a-ab9d-4597-9bb0-d817ee28e8a1",
+                    "path": "<Keyboard>/0",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Start",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                }
+            ]
+        }
+    ],
+    "controlSchemes": []
+}
