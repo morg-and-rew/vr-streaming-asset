@@ -71,6 +71,31 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
         var offer = offerOp.Desc;
 
+        // АНАЛИЗИРУЕМ SDP ПРЕДЛОЖЕНИЕ
+        Debug.Log("=== SDP Offer Analysis ===");
+        Debug.Log($"Full SDP:\n{offer.sdp}");
+
+        // Ищем секцию медиа и кодеки
+        var lines = offer.sdp.Split('\n');
+        bool inMediaSection = false;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("m="))
+            {
+                inMediaSection = line.Contains("video");
+                if (inMediaSection)
+                    Debug.Log($"Video media line: {line}");
+            }
+            else if (inMediaSection && line.StartsWith("a=rtpmap:"))
+            {
+                Debug.Log($"Codec mapping: {line}");
+            }
+            else if (inMediaSection && line.StartsWith("a=fmtp:"))
+            {
+                Debug.Log($"Codec parameters: {line}");
+            }
+        }
+
         var setLocalOp = _pc.SetLocalDescription(ref offer);
         yield return setLocalOp;
         if (setLocalOp.IsError)
@@ -150,6 +175,9 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
     private IEnumerator PostOffer(string url, string offerSdp, Action<string> onSuccess, Action<string> onFail)
     {
+        Debug.Log($"PostOffer called with URL: {url}");
+        Debug.Log($"Offer SDP length: {offerSdp?.Length ?? 0} chars");
+
         using var req = new UnityWebRequest(url, "POST");
 
         req.timeout = Mathf.CeilToInt(httpTimeoutSec);
@@ -164,11 +192,32 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(bearerToken))
             req.SetRequestHeader("Authorization", "Bearer " + bearerToken);
 
+        // Логируем все заголовки
+        Debug.Log($"Request Headers:");
+        Debug.Log($"- Content-Type: application/sdp");
+        Debug.Log($"- Accept: application/sdp");
+        Debug.Log($"- Authorization: {(string.IsNullOrWhiteSpace(bearerToken) ? "none" : "Bearer ***")}");
+
         yield return req.SendWebRequest();
+
+        // Подробный вывод результата
+        Debug.Log($"Request result: {req.result}");
+        Debug.Log($"Response code: {req.responseCode}");
+        Debug.Log($"Error: {req.error}");
+
+        if (req.downloadHandler != null && !string.IsNullOrEmpty(req.downloadHandler.text))
+        {
+            Debug.Log($"Response body (first 500 chars): {req.downloadHandler.text.Substring(0, Math.Min(500, req.downloadHandler.text.Length))}");
+        }
 
         if (req.result != UnityWebRequest.Result.Success)
         {
-            onFail?.Invoke($"http error: {req.error} (code {req.responseCode})");
+            string detailedError = $"HTTP {req.responseCode}: {req.error}";
+            if (req.downloadHandler != null && !string.IsNullOrEmpty(req.downloadHandler.text))
+            {
+                detailedError += $"\nServer response: {req.downloadHandler.text}";
+            }
+            onFail?.Invoke(detailedError);
             yield break;
         }
 
