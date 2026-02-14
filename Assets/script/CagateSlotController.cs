@@ -37,8 +37,8 @@ public sealed class CagateSlotController : MonoBehaviour
     {
         if (startButton == null)
         {
-            var btn = FindObjectOfType<Button>();
-            if (btn != null) { startButton = btn; UnityEngine.Debug.Log("[CagateSlot] startButton was missing, auto-assigned: " + btn.gameObject.name); }
+            Button btn = FindObjectOfType<Button>();
+            if (btn != null) startButton = btn;
         }
         if (startButton != null)
             startButton.onClick.AddListener(OnStartClick);
@@ -59,9 +59,7 @@ public sealed class CagateSlotController : MonoBehaviour
 
     public void OnStartClick()
     {
-        if (startButton == null) { UnityEngine.Debug.LogWarning("[CagateSlot] startButton is not assigned."); return; }
-        if (!IsConnected) { UnityEngine.Debug.LogWarning("[CagateSlot] Not connected, click ignored."); return; }
-        UnityEngine.Debug.Log("[CagateSlot] Start button clicked, sending setbutton(0,1) then (0,0).");
+        if (startButton == null || !IsConnected) return;
         _ = SendSetButtonClickAsync();
     }
 
@@ -73,35 +71,11 @@ public sealed class CagateSlotController : MonoBehaviour
         SendSetButton(0, 0);
     }
 
-    /// <summary>Отправляет setbutton без ожидания ответа.</summary>
     private void SendSetButton(int key, int state)
     {
         if (_webSocket == null || _webSocket.State != WebSocketState.Open) return;
         int id = Interlocked.Increment(ref _nextId);
-        // Формат как в рабочем примере: method, params, id (без jsonrpc)
         string message = $"{{\"method\":\"setbutton\",\"params\":{{\"key\":{key},\"state\":{state}}},\"id\":{id}}}";
-        byte[] bytes = Encoding.UTF8.GetBytes(message);
-        try
-        {
-            var task = _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts?.Token ?? default);
-            if (task.IsFaulted)
-                UnityEngine.Debug.LogWarning("[CagateSlot] SendAsync failed: " + task.Exception?.GetBaseException()?.Message);
-            else
-                UnityEngine.Debug.Log($"[CagateSlot] Sent setbutton key={key} state={state} id={id}");
-        }
-        catch (Exception e)
-        {
-            UnityEngine.Debug.LogWarning("[CagateSlot] Send error: " + e.Message);
-        }
-    }
-
-    /// <summary>Отправляет settouch(x,y,state). Координаты 0–10000, лево-верх = 0,0.</summary>
-    public void SendSetTouch(int x, int y, int state)
-    {
-        if (_webSocket == null || _webSocket.State != WebSocketState.Open) return;
-        int id = Interlocked.Increment(ref _nextId);
-        string message = $"{{\"method\":\"settouch\",\"params\":{{\"x\":{x},\"y\":{y},\"state\":{state}}},\"id\":{id}}}";
-        UnityEngine.Debug.Log($"[CagateSlot] SendSetTouch → {message}");
         byte[] bytes = Encoding.UTF8.GetBytes(message);
         try
         {
@@ -109,7 +83,23 @@ public sealed class CagateSlotController : MonoBehaviour
         }
         catch (Exception e)
         {
-            UnityEngine.Debug.LogWarning("[CagateSlot] SendSetTouch error: " + e.Message);
+            Debug.LogWarning(e.Message);
+        }
+    }
+
+    public void SendSetTouch(int x, int y, int state)
+    {
+        if (_webSocket == null || _webSocket.State != WebSocketState.Open) return;
+        int id = Interlocked.Increment(ref _nextId);
+        string message = $"{{\"method\":\"settouch\",\"params\":{{\"x\":{x},\"y\":{y},\"state\":{state}}},\"id\":{id}}}";
+        byte[] bytes = Encoding.UTF8.GetBytes(message);
+        try
+        {
+            _ = _webSocket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, _cts?.Token ?? default);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning(e.Message);
         }
     }
 
@@ -119,7 +109,6 @@ public sealed class CagateSlotController : MonoBehaviour
         try
         {
             await _webSocket.ConnectAsync(new Uri(SlotURL), _cts.Token).ConfigureAwait(false);
-            UnityEngine.Debug.Log("[CagateSlot] WebSocket connected, Start button enabled.");
             _ = ReceiveLoopAsync(_cts.Token);
         }
         catch (Exception)
@@ -131,8 +120,8 @@ public sealed class CagateSlotController : MonoBehaviour
 
     private async Task ReceiveLoopAsync(CancellationToken ct)
     {
-        var buffer = new byte[4096];
-        var sb = new StringBuilder(4096);
+        byte[] buffer = new byte[4096];
+        StringBuilder sb = new StringBuilder(4096);
 
         while (!ct.IsCancellationRequested && _webSocket != null && _webSocket.State == WebSocketState.Open)
         {
@@ -150,8 +139,6 @@ public sealed class CagateSlotController : MonoBehaviour
                     }
                     sb.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
                 } while (!result.EndOfMessage);
-
-                string response = sb.ToString();
             }
             catch (OperationCanceledException) { return; }
             catch (Exception)
@@ -167,5 +154,4 @@ public sealed class CagateSlotController : MonoBehaviour
     {
         RefreshButton();
     }
-
 }

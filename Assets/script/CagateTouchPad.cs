@@ -1,10 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
 
-/// <summary>
-/// Тачи по зоне экрана: settouch(x,y,state). Лево-верх = 0,0, право-низ = max,max.
-/// Масштаб 10000 (по умолч.) или 0x7FFF (новоматик) — зависит от девайса/стрима.
-/// </summary>
 public sealed class CagateTouchPad : MonoBehaviour,
     IPointerDownHandler,
     IPointerUpHandler,
@@ -19,9 +15,7 @@ public sealed class CagateTouchPad : MonoBehaviour,
 
     [SerializeField] private CagateSlotController controller;
     [SerializeField] private RectTransform padRect;
-    [Tooltip("10000 — стандарт; 0x7FFF — для новоматик/части стримов")]
     [SerializeField] private CoordScale coordScale = CoordScale.Scale10000;
-    [Tooltip("Включи, если тачи не попадают (сервер считает Y от низа)")]
     [SerializeField] private bool invertY;
 
     private const int MaxCoord = 10000;
@@ -44,14 +38,12 @@ public sealed class CagateTouchPad : MonoBehaviour,
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        if (!Ready) { Debug.Log("[CagateTouchPad] OnPointerDown ignored: not ready (controller or not connected)"); return; }
+        if (!Ready) return;
         if (_pressed) return;
         _pressed = true;
         _pointerId = eventData.pointerId;
         if (TryGetCoords(eventData, out int x, out int y))
             SendTouch(x, y, 1, true);
-        else
-            Debug.Log("[CagateTouchPad] OnPointerDown: TryGetCoords failed");
     }
 
     public void OnDrag(PointerEventData eventData)
@@ -99,7 +91,6 @@ public sealed class CagateTouchPad : MonoBehaviour,
         Rect rect = padRect.rect;
         float nx = Mathf.Clamp01(Mathf.InverseLerp(rect.xMin, rect.xMax, local.x));
         float ny = Mathf.Clamp01(Mathf.InverseLerp(rect.yMin, rect.yMax, local.y));
-        // Левый верх = 0,0: в Rect Y растёт вверх, делаем 0 сверху
         ny = 1f - ny;
         x = Mathf.Clamp(Mathf.RoundToInt(nx * MaxCoord), 0, MaxCoord);
         y = Mathf.Clamp(Mathf.RoundToInt(ny * MaxCoord), 0, MaxCoord);
@@ -129,7 +120,6 @@ public sealed class CagateTouchPad : MonoBehaviour,
         int sendX = scale == MaxCoord ? x : Mathf.Clamp(Mathf.RoundToInt((float)x * scale / MaxCoord), 0, scale);
         int sendY = scale == MaxCoord ? y : Mathf.Clamp(Mathf.RoundToInt((float)y * scale / MaxCoord), 0, scale);
         if (invertY) sendY = scale - sendY;
-        Debug.Log($"[CagateTouchPad] SendTouch x={sendX} y={sendY} state={state} (scale={scale})");
         controller.SendSetTouch(sendX, sendY, state);
     }
 }

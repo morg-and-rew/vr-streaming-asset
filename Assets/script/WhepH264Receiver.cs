@@ -61,7 +61,7 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
     {
         CreatePeer();
 
-        var offerOp = _pc.CreateOffer();
+        RTCSessionDescriptionAsyncOperation offerOp = _pc.CreateOffer();
         yield return offerOp;
         if (offerOp.IsError)
         {
@@ -69,9 +69,9 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
             yield break;
         }
 
-        var offer = offerOp.Desc;
+        RTCSessionDescription offer = offerOp.Desc;
 
-        var setLocalOp = _pc.SetLocalDescription(ref offer);
+        RTCSessionDescriptionAsyncOperation setLocalOp = _pc.SetLocalDescription(ref offer);
         yield return setLocalOp;
         if (setLocalOp.IsError)
         {
@@ -100,7 +100,7 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
     private void CreatePeer()
     {
-        var config = new RTCConfiguration { iceServers = Array.Empty<RTCIceServer>() };
+        RTCConfiguration config = new RTCConfiguration { iceServers = Array.Empty<RTCIceServer>() };
 
         _pc = new RTCPeerConnection(ref config);
         _stream = new MediaStream();
@@ -113,8 +113,8 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
                 vt.OnVideoReceived += tex => rawImage.texture = tex;
         };
 
-        var init = new RTCRtpTransceiverInit { direction = RTCRtpTransceiverDirection.RecvOnly };
-        var transceiver = _pc.AddTransceiver(TrackKind.Video, init);
+        RTCRtpTransceiverInit init = new RTCRtpTransceiverInit { direction = RTCRtpTransceiverDirection.RecvOnly };
+        RTCRtpTransceiver transceiver = _pc.AddTransceiver(TrackKind.Video, init);
 
         if (preferH264)
             PreferH264(transceiver);
@@ -122,23 +122,23 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
     private static void PreferH264(RTCRtpTransceiver transceiver)
     {
-        var caps = RTCRtpReceiver.GetCapabilities(TrackKind.Video);
+        RTCRtpCapabilities caps = RTCRtpReceiver.GetCapabilities(TrackKind.Video);
 
-        var h264 = caps.codecs
+        RTCRtpCodecCapability[] h264 = caps.codecs
             .Where(c => !string.IsNullOrEmpty(c.mimeType) &&
                         c.mimeType.IndexOf("video/h264", StringComparison.OrdinalIgnoreCase) >= 0)
             .ToArray();
 
         if (h264.Length == 0) return;
 
-        var rest = caps.codecs
+        RTCRtpCodecCapability[] rest = caps.codecs
             .Where(c => string.IsNullOrEmpty(c.mimeType) ||
                         c.mimeType.IndexOf("video/h264", StringComparison.OrdinalIgnoreCase) < 0)
             .ToArray();
 
-        var ordered = h264.Concat(rest).ToArray();
+        RTCRtpCodecCapability[] ordered = h264.Concat(rest).ToArray();
 
-        var m = transceiver.GetType().GetMethod(
+        MethodInfo m = transceiver.GetType().GetMethod(
             "SetCodecPreferences",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -150,53 +150,52 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
     private IEnumerator PostOffer(string url, string offerSdp, Action<string> onSuccess, Action<string> onFail)
     {
-        using var req = new UnityWebRequest(url, "POST");
-
-        req.timeout = Mathf.CeilToInt(httpTimeoutSec);
-
-        var bodyRaw = Encoding.UTF8.GetBytes(offerSdp);
-        req.uploadHandler = new UploadHandlerRaw(bodyRaw);
-        req.downloadHandler = new DownloadHandlerBuffer();
-
-        req.SetRequestHeader("Content-Type", "application/sdp");
-        req.SetRequestHeader("Accept", "application/sdp");
-
-        if (!string.IsNullOrWhiteSpace(bearerToken))
-            req.SetRequestHeader("Authorization", "Bearer " + bearerToken);
-
-        yield return req.SendWebRequest();
-
-        if (req.result != UnityWebRequest.Result.Success)
+        using (UnityWebRequest req = new UnityWebRequest(url, "POST"))
         {
-            string detailedError = $"HTTP {req.responseCode}: {req.error}";
-            if (req.downloadHandler != null && !string.IsNullOrEmpty(req.downloadHandler.text))
+            req.timeout = Mathf.CeilToInt(httpTimeoutSec);
+
+            byte[] bodyRaw = Encoding.UTF8.GetBytes(offerSdp);
+            req.uploadHandler = new UploadHandlerRaw(bodyRaw);
+            req.downloadHandler = new DownloadHandlerBuffer();
+
+            req.SetRequestHeader("Content-Type", "application/sdp");
+            req.SetRequestHeader("Accept", "application/sdp");
+
+            if (!string.IsNullOrWhiteSpace(bearerToken))
+                req.SetRequestHeader("Authorization", "Bearer " + bearerToken);
+
+            yield return req.SendWebRequest();
+
+            if (req.result != UnityWebRequest.Result.Success)
             {
-                detailedError += $"\nServer response: {req.downloadHandler.text}";
+                string detailedError = $"HTTP {req.responseCode}: {req.error}";
+                if (req.downloadHandler != null && !string.IsNullOrEmpty(req.downloadHandler.text))
+                    detailedError += $"\nServer response: {req.downloadHandler.text}";
+                onFail?.Invoke(detailedError);
+                yield break;
             }
-            onFail?.Invoke(detailedError);
-            yield break;
-        }
 
-        var text = req.downloadHandler?.text ?? "";
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            onFail?.Invoke("empty response body");
-            yield break;
-        }
+            string text = req.downloadHandler?.text ?? "";
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                onFail?.Invoke("empty response body");
+                yield break;
+            }
 
-        if (!text.Contains("v=0"))
-        {
-            onFail?.Invoke($"response is not SDP (first 80 chars): {text.Substring(0, Math.Min(80, text.Length))}");
-            yield break;
-        }
+            if (!text.Contains("v=0"))
+            {
+                onFail?.Invoke($"response is not SDP (first 80 chars): {text.Substring(0, Math.Min(80, text.Length))}");
+                yield break;
+            }
 
-        onSuccess?.Invoke(text);
+            onSuccess?.Invoke(text);
+        }
     }
 
     private IEnumerator ApplyAnswer(string answerSdp)
     {
-        var answer = new RTCSessionDescription { type = RTCSdpType.Answer, sdp = answerSdp };
-        var op = _pc.SetRemoteDescription(ref answer);
+        RTCSessionDescription answer = new RTCSessionDescription { type = RTCSdpType.Answer, sdp = answerSdp };
+        RTCSetSessionDescriptionOperation op = _pc.SetRemoteDescription(ref answer);
         yield return op;
 
         if (op.IsError)
@@ -209,7 +208,7 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
         {
             if (_stream != null)
             {
-                foreach (var t in _stream.GetTracks())
+                foreach (MediaStreamTrack t in _stream.GetTracks())
                     t.Dispose();
                 _stream.Dispose();
                 _stream = null;
