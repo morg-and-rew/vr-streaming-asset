@@ -20,13 +20,17 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
     [Header("Behavior")]
     [SerializeField] private bool preferH264 = true;
     [SerializeField, Min(1f)] private float httpTimeoutSec = 6f;
+    [SerializeField, Min(0f)] private float gcIntervalSec = 0f;
 
     private RTCPeerConnection _pc;
     private MediaStream _stream;
+    private VideoStreamTrack _videoTrack;
+    private OnVideoReceived _onVideoReceived;
 
     private bool _started;
     private Coroutine _updateCoroutine;
     private Coroutine _runCoroutine;
+    private Coroutine _gcCoroutine;
 
     private void Start()
     {
@@ -47,12 +51,15 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
         _updateCoroutine = StartCoroutine(WebRTC.Update());
         _runCoroutine = StartCoroutine(Run());
+        if (gcIntervalSec > 0f)
+            _gcCoroutine = StartCoroutine(GcLoop());
     }
 
     private void OnDestroy()
     {
         if (_updateCoroutine != null) StopCoroutine(_updateCoroutine);
         if (_runCoroutine != null) StopCoroutine(_runCoroutine);
+        if (_gcCoroutine != null) StopCoroutine(_gcCoroutine);
 
         Cleanup();
     }
@@ -71,7 +78,7 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
         RTCSessionDescription offer = offerOp.Desc;
 
-        RTCSessionDescriptionAsyncOperation setLocalOp = _pc.SetLocalDescription(ref offer);
+        RTCSetSessionDescriptionAsyncOperation setLocalOp = _pc.SetLocalDescription(ref offer);
         yield return setLocalOp;
         if (setLocalOp.IsError)
         {
@@ -107,10 +114,19 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
         _pc.OnTrack = e => _stream.AddTrack(e.Track);
 
+        _onVideoReceived = tex =>
+        {
+            if (rawImage != null && rawImage.texture != tex)
+                rawImage.texture = tex;
+        };
+
         _stream.OnAddTrack = e =>
         {
             if (e.Track is VideoStreamTrack vt)
-                vt.OnVideoReceived += tex => rawImage.texture = tex;
+            {
+                _videoTrack = vt;
+                vt.OnVideoReceived += _onVideoReceived;
+            }
         };
 
         RTCRtpTransceiverInit init = new RTCRtpTransceiverInit { direction = RTCRtpTransceiverDirection.RecvOnly };
@@ -195,7 +211,7 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
     private IEnumerator ApplyAnswer(string answerSdp)
     {
         RTCSessionDescription answer = new RTCSessionDescription { type = RTCSdpType.Answer, sdp = answerSdp };
-        RTCSetSessionDescriptionOperation op = _pc.SetRemoteDescription(ref answer);
+        RTCSetSessionDescriptionAsyncOperation op = _pc.SetRemoteDescription(ref answer);
         yield return op;
 
         if (op.IsError)
@@ -204,6 +220,15 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
 
     private void Cleanup()
     {
+        if (_videoTrack != null && _onVideoReceived != null)
+        {
+            try { _videoTrack.OnVideoReceived -= _onVideoReceived; } catch { }
+            _videoTrack = null;
+        }
+
+        if (rawImage != null)
+            rawImage.texture = null;
+
         try
         {
             if (_stream != null)
@@ -226,5 +251,17 @@ public sealed class WebRtcHttpAutoReceiver : MonoBehaviour
             }
         }
         catch { }
+    }
+
+    private IEnumerator GcLoop()
+    {
+        if (gcIntervalSec <= 0f) yield break;
+        WaitForSeconds wait = new WaitForSeconds(gcIntervalSec);
+        while (true)
+        {
+            yield return wait;
+            Resources.UnloadUnusedAssets();
+            GC.Collect();
+        }
     }
 }

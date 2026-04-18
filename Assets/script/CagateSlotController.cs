@@ -4,14 +4,24 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
+
+[Serializable]
+public struct SlotButtonBinding
+{
+    public Button button;
+    public int key;
+}
 
 public sealed class CagateSlotController : MonoBehaviour
 {
     private const string SlotURL = "ws://ghost-wheel.ru:50141/j-rpc/play";
 
     [SerializeField] private Button startButton;
+    [SerializeField] private SlotButtonBinding[] slotButtons;
 
+    private UnityAction[] _slotActions;
     private ClientWebSocket _webSocket;
     private CancellationTokenSource _cts;
     private int _nextId;
@@ -42,6 +52,22 @@ public sealed class CagateSlotController : MonoBehaviour
         }
         if (startButton != null)
             startButton.onClick.AddListener(OnStartClick);
+
+        if (slotButtons != null && slotButtons.Length > 0)
+        {
+            _slotActions = new UnityAction[slotButtons.Length];
+            for (int i = 0; i < slotButtons.Length; i++)
+            {
+                Button b = slotButtons[i].button;
+                int key = slotButtons[i].key;
+                if (b != null)
+                {
+                    _slotActions[i] = () => SendButtonPress(key);
+                    b.onClick.AddListener(_slotActions[i]);
+                }
+            }
+        }
+
         RefreshButton();
     }
 
@@ -49,12 +75,29 @@ public sealed class CagateSlotController : MonoBehaviour
     {
         if (startButton != null)
             startButton.onClick.RemoveListener(OnStartClick);
+
+        if (slotButtons != null && _slotActions != null)
+        {
+            for (int i = 0; i < slotButtons.Length && i < _slotActions.Length; i++)
+            {
+                if (slotButtons[i].button != null && _slotActions[i] != null)
+                    slotButtons[i].button.onClick.RemoveListener(_slotActions[i]);
+            }
+        }
     }
 
     private void RefreshButton()
     {
         if (startButton != null)
             startButton.interactable = IsConnected;
+        if (slotButtons != null)
+        {
+            for (int i = 0; i < slotButtons.Length; i++)
+            {
+                if (slotButtons[i].button != null)
+                    slotButtons[i].button.interactable = IsConnected;
+            }
+        }
     }
 
     public void OnStartClick()
@@ -69,6 +112,20 @@ public sealed class CagateSlotController : MonoBehaviour
         SendSetButton(0, 1);
         await Task.Delay(TimeSpan.FromSeconds(0.25), _cts?.Token ?? default).ConfigureAwait(false);
         SendSetButton(0, 0);
+    }
+
+    public void SendButtonPress(int key)
+    {
+        if (!IsConnected) return;
+        _ = SendButtonPressAsync(key);
+    }
+
+    public async Task SendButtonPressAsync(int key)
+    {
+        if (!IsConnected) return;
+        SendSetButton(key, 1);
+        await Task.Delay(TimeSpan.FromSeconds(0.25), _cts?.Token ?? default).ConfigureAwait(false);
+        SendSetButton(key, 0);
     }
 
     private void SendSetButton(int key, int state)
